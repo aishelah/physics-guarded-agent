@@ -12,7 +12,8 @@ import json
 import os
 import re
 import urllib.request
-
+import time
+import urllib.error
 
 # ---------------------------------------------------------------- LLM
 def _history_table(history, last=15):
@@ -54,10 +55,20 @@ def llm_proposer(brief, code, history, step):
         headers={"Content-Type": "application/json",
                  "Authorization": f"Bearer {os.environ['LLM_API_KEY']}",
                  "User-Agent": "physics-guarded-agent/0.1"})
-    with urllib.request.urlopen(req, timeout=120) as resp:
-        reply = json.load(resp)["choices"][0]["message"]["content"]
-    return parse_reply(reply)
-
+    for attempt in range(5):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                reply = json.load(resp)["choices"][0]["message"]["content"]
+            return parse_reply(reply)
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or attempt == 4:
+                raise                                   # other errors, or out of tries: give up as before
+            try:
+                wait = float(e.headers.get("Retry-After"))   # the server says how long to wait
+            except (TypeError, ValueError):
+                wait = 5 * 2 ** attempt                 # otherwise 5, 10, 20, 40 seconds
+            print(f"rate limited (429), waiting {wait:.0f} s, retry {attempt + 1}/4")
+            time.sleep(wait)
 
 # ---------------------------------------------------------------- scripted (loop test only)
 def _swap(code, old, new):
