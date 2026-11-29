@@ -4,9 +4,9 @@ An LLM agent that runs modelling experiments on mechanical-engineering systems.
 Every model it proposes has to pass physics checks (conservation laws, bounds,
 scaling laws, monotonicity) before its accuracy is allowed to count.
 
-**Status: scaffold (work in progress).** The benchmarks, harness, guardrails and
-loop are built and tested offline. The LLM-driven runs have not been done yet,
-so there are no agent results to report.
+**Status: work in progress.** The benchmarks, harness, guardrails and loop are
+built and tested offline. First live LLM runs are done on `heat_exchanger` and
+`vibration`; `pipe_flow` has not been run with the LLM yet.
 
 ## The question
 
@@ -88,11 +88,12 @@ export LLM_MODEL=...          # optional
 python agent.py --task heat_exchanger --iters 30
 ```
 
-### First LLM run (19 Nov 2026)
+### LLM runs
 
-5 iterations on `heat_exchanger`, model `openai/gpt-oss-120b` via Groq's free
-tier (OpenAI-compatible endpoint), temperature 0.7. Windows, Python 3.14.
-Full report: `results/2026-11-19_heat_exchanger_gpt-oss-120b_5iters.md`.
+Model `openai/gpt-oss-120b` via Groq's free tier (OpenAI-compatible endpoint),
+temperature 0.7. Windows, Python 3.14. Full reports are in `results/`.
+
+#### Heat exchanger, 5 iterations
 
 | id | status | CV rel. RMSE | Extrap. rel. RMSE | Proposal |
 |---|---|---|---|---|
@@ -102,20 +103,40 @@ Full report: `results/2026-11-19_heat_exchanger_gpt-oss-120b_5iters.md`.
 | 003 | discarded | 3.07% | 0.27% | add a linear correction term in UA |
 | 004-005 | proposal_failed | | | HTTP 429 (free-tier rate limit) |
 
-- In its first proposal the agent replaced the black box with the textbook
-  epsilon-NTU relation, reaching the 3% noise floor and passing all physics checks.
-- Because the simulator uses that same relation, this shows the agent **recalls
+#### Vibration, 10 iterations
+
+| id | status | CV rel. RMSE | Extrap. rel. RMSE | Proposal |
+|---|---|---|---|---|
+| 000 | baseline_fail | 21.74% | 7.4% | starting black-box model (fails damping bound and linearity) |
+| 001 | kept | 3.05% | 0.0% | exact forced damped amplitude formula with one learned scale factor |
+| 002-007 | discarded | 3.05-3.25% | 0.0-0.62% | correction factors in the frequency ratio r = ω/ωn (polynomial, tanh, bins, clipping) |
+| 008 | discarded | 13.35% | 27.95% | polynomial correction in r and damping ratio ζ |
+| 009-010 | discarded | 3.24% | 1.12-1.48% | linear regression correction in r and ζ |
+
+#### What the runs show
+
+- In both runs the first proposal replaced the black box with the textbook
+  relation (epsilon-NTU; the steady-state SDOF amplitude), reaching the 3% noise
+  floor, passing all physics checks and extrapolating with ~0% error.
+- Because the simulators use those same relations, this shows the agent **recalls
   textbook physics**; it is not evidence of discovering structure from data.
   Making the benchmarks test discovery rather than recall is an open design question.
-- Two iterations hit the provider's rate limit; the loop logged them and continued.
-- Baseline physics numbers differ slightly from the table above (second law 6.0%
-  vs 5.7%) because library versions are not pinned.
+- After reaching the noise floor the agent kept proposing "bias corrections"
+  that chase noise. The 2% acceptance rule discarded every one, so the kept model
+  never got worse. The agent also repeated the same correction idea several times
+  and has no notion of stopping at the noise floor.
+- In the heat exchanger run two iterations hit the provider's rate limit and were
+  lost; `proposers.py` now retries HTTP 429 with backoff.
+- Baseline numbers differ slightly from the table above (heat exchanger second law
+  6.0% vs 5.7%; vibration extrapolation 7.4% vs 7.9%) because library versions are
+  not pinned.
 
 On Windows PowerShell, set variables with `$env:LLM_API_KEY = "..."` and also set
 `$env:PYTHONUTF8 = "1"`.
 
 ## Next
 
+- [ ] First LLM run on `pipe_flow`
 - [ ] Ablation: the same agent with the physics check off, compared on extrapolation
 - [ ] Track whether kept models extrapolate better or worse than the baseline
 - [ ] More systems: fin heat transfer, beam deflection, fatigue life (S-N curve)
