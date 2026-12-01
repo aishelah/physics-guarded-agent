@@ -1,0 +1,22 @@
+# Run report: Pipe flow pressure drop
+
+- Baseline: CV relative RMSE 0.091, physics check passed
+- Best passing model: 0.0332
+- Measurement noise floor: about 0.03
+- Experiments: 10 (8 discarded, 1 kept, 1 proposal_failed)
+
+Extrapolation error is measured on held-out inputs outside the training range and is never shown to the agent.
+
+| id | status | CV rel. RMSE | extrap. rel. RMSE | hypothesis | reason |
+|---|---|---|---|---|---|
+| 000 | baseline_pass | 0.091 | 0.0833 | starting model |  |
+| 001 | discarded | 0.1319 | 0.1616 | Incorporate the Darcy‑Weisbach pressure‑drop formula (with Colebrook‑White friction factor) as a physics‑based baseline and learn a small multiplicative correction on the remaining dimensionless groups (Reynolds number and relative roughness) to capture systematic deviations, preserving the exact length‑scaling and monotonic velocity behavior. | no gain over 0.091 |
+| 002 | discarded | 0.132 | 0.1619 | ** Use the exact Darcy–Weisbach pressure‑drop formula (with laminar f = 64/Re and turbulent f from the Colebrook‑White equation) as a physics‑based baseline and learn only a small multiplicative correction on the dimensionless groups (Reynolds number and relative roughness). This preserves the exact length‑scaling and the monotonic increase of pressure drop with velocity while allowing the model to capture systematic deviations, thus reducing the cross‑validated RMSE. | no gain over 0.091 |
+| 003 | proposal_failed |  |  | (no proposal) | reply did not contain a HYPOTHESIS line and a python code block |
+| 004 | discarded | 0.1404 | 0.1712 | ** Add the exact Darcy–Weisbach pressure‑drop formula (laminar f = 64/Re, turbulent f from the Haaland approximation) and learn a small, strictly positive multiplicative correction that depends only on the Reynolds number and relative roughness via a log‑linear regression; this keeps the exact length‑scaling and should improve accuracy while preserving monotonic velocity behavior. | no gain over 0.091 |
+| 005 | discarded | 0.118 | 0.126 | ** Adding the exact Darcy–Weisbach pressure‑drop calculation (using the Haaland approximation for turbulent friction factor) and learning a small, strictly non‑negative log‑linear correction that depends only on Reynolds number and relative roughness will capture systematic deviations while preserving exact length‑scaling and monotonic increase of pressure drop with velocity, thereby reducing the cross‑validated RMSE. | no gain over 0.091 |
+| 006 | discarded | 0.1404 | 0.1712 | ** Adding an explicit Darcy–Weisbach pressure‑drop calculation (laminar f = 64/Re, turbulent f via the Haaland approximation) and learning a small positive multiplicative log‑linear correction that depends only on Reynolds number and relative roughness will capture systematic deviations, keep exact length‑scaling and monotonic velocity behavior, and therefore reduce the cross‑validated RMSE. | no gain over 0.091 |
+| 007 | discarded | 0.4199 | 0.4532 | Adding the exact Darcy–Weisbach pressure‑drop calculation as a physics‑based baseline and learning only a small, strictly positive multiplicative correction (via a log‑linear ridge regression on the Reynolds number and relative roughness) will keep the exact length‑scaling and monotonic velocity behavior while capturing systematic deviations, thus lowering the cross‑validated RMSE. | no gain over 0.091 |
+| 008 | kept | 0.0332 | 0.0148 | Adding an exact Darcy–Weisbach pressure‑drop baseline and learning a small, strictly positive log‑linear multiplicative correction that depends only on Reynolds number and relative roughness will capture systematic deviations while preserving exact length‑scaling and monotonic velocity behavior, thus reducing the cross‑validated RMSE. |  |
+| 009 | discarded | 0.0332 | 0.0149 | Adding quadratic and interaction terms of the log‑transformed Reynolds number and relative roughness, fitted with non‑negative coefficients, will capture higher‑order systematic deviations while preserving exact length‑scaling and monotonic increase of pressure drop with velocity, thereby reducing the cross‑validated RMSE. | no gain over 0.0332 |
+| 010 | discarded | 0.0337 | 0.0169 | ** Replacing the Haaland approximation with an exact Colebrook‑White solution for the turbulent friction factor will give a more accurate physics‑based baseline, allowing the log‑linear correction to capture smaller residuals and thus lower the cross‑validated RMSE. | no gain over 0.0332 |
