@@ -5,8 +5,8 @@ Every model it proposes has to pass physics checks (conservation laws, bounds,
 scaling laws, monotonicity) before its accuracy is allowed to count.
 
 **Status: work in progress.** The benchmarks, harness, guardrails and loop are
-built and tested offline. First live LLM runs are done on `heat_exchanger` and
-`vibration`; `pipe_flow` has not been run with the LLM yet.
+built and tested offline. A first live LLM run is done on each of the three
+tasks (`heat_exchanger`, `vibration`, `pipe_flow`).
 
 ## The question
 
@@ -113,30 +113,65 @@ temperature 0.7. Windows, Python 3.14. Full reports are in `results/`.
 | 008 | discarded | 13.35% | 27.95% | polynomial correction in r and damping ratio ζ |
 | 009-010 | discarded | 3.24% | 1.12-1.48% | linear regression correction in r and ζ |
 
+#### Pipe flow, 10 iterations
+
+| id | status | CV rel. RMSE | Extrap. rel. RMSE | Proposal |
+|---|---|---|---|---|
+| 000 | baseline_pass | 9.1% | 8.33% | starting black-box model (passes all checks) |
+| 001-002 | discarded | 13.19-13.2% | 16.16-16.19% | Darcy-Weisbach with Colebrook friction factor, plus a learned correction in Re and relative roughness |
+| 003 | proposal_failed | | | reply had no HYPOTHESIS line |
+| 004-006 | discarded | 11.8-14.04% | 12.6-17.12% | Darcy-Weisbach with Haaland friction factor, plus a log-linear correction |
+| 007 | discarded | 41.99% | 45.32% | Darcy-Weisbach plus a log-linear ridge correction |
+| 008 | kept | 3.32% | 1.48% | Darcy-Weisbach plus a positive log-linear correction in Re and relative roughness |
+| 009 | discarded | 3.32% | 1.49% | add quadratic and interaction terms to the correction |
+| 010 | discarded | 3.37% | 1.69% | replace Haaland with the exact Colebrook equation |
+
 #### What the runs show
 
-- In both runs the first proposal replaced the black box with the textbook
-  relation (epsilon-NTU; the steady-state SDOF amplitude), reaching the 3% noise
-  floor, passing all physics checks and extrapolating with ~0% error.
+- In the heat exchanger and vibration runs the first proposal replaced the black
+  box with the textbook relation (epsilon-NTU; the steady-state SDOF amplitude),
+  reaching the 3% noise floor, passing all physics checks and extrapolating with
+  ~0% error.
 - Because the simulators use those same relations, this shows the agent **recalls
   textbook physics**; it is not evidence of discovering structure from data.
   Making the benchmarks test discovery rather than recall is an open design question.
+- Pipe flow broke that pattern. Proposals 001-007 all named the right law
+  (Darcy-Weisbach with Colebrook or Haaland) yet scored 11.8-42%, worse than the
+  9.1% black box. Model 008 reached 3.32% CV and 1.48% extrapolation error: close
+  to the truth, but not exact.
+- Control models scored with the same harness, seeds and splits explain why. A
+  model returning the exact simulator law scores 3.05% CV on all three tasks, so
+  3.05% is the real floor. A textbook model with a sharp laminar/turbulent switch
+  at Re 2300 scores about 12%. The simulator blends the friction factor linearly
+  between Re 2300 and 4000 (10% of the training points), and that blend is not a
+  textbook relation. The agent struggled exactly where the truth is not in a
+  textbook.
+- No agent proposal in any run was rejected by a physics check. So far the
+  guardrail has only caught the black-box baselines; the ablation below is what
+  will test it on the agent.
+- The pipe flow baseline passes the length-scaling check (3.7% deviation against
+  a 5% limit) without actually obeying Δp ∝ L, and extrapolates to longer pipes
+  with 8.3% error. A loose tolerance can let such a model through.
 - After reaching the noise floor the agent kept proposing "bias corrections"
   that chase noise. The 2% acceptance rule discarded every one, so the kept model
   never got worse. The agent also repeated the same correction idea several times
   and has no notion of stopping at the noise floor.
 - In the heat exchanger run two iterations hit the provider's rate limit and were
-  lost; `proposers.py` now retries HTTP 429 with backoff.
+  lost; `proposers.py` now retries HTTP 429 with backoff, and in the vibration and
+  pipe flow runs every rate limit recovered on the first or second retry.
 - Baseline numbers differ slightly from the table above (heat exchanger second law
-  6.0% vs 5.7%; vibration extrapolation 7.4% vs 7.9%) because library versions are
-  not pinned.
+  6.0% vs 5.7%; vibration extrapolation 7.4% vs 7.9%; pipe flow CV 9.1% vs 9.0% and
+  extrapolation 8.33% vs 8.6%) because library versions are not pinned.
 
 On Windows PowerShell, set variables with `$env:LLM_API_KEY = "..."` and also set
 `$env:PYTHONUTF8 = "1"`.
 
 ## Next
 
-- [ ] First LLM run on `pipe_flow`
+- [x] First LLM run on `pipe_flow`
+- [ ] Redesign the benchmarks so they test discovery, not recall of textbook laws
+- [ ] Loop fixes: stop on HTTP 401/403, stop near the noise floor, strip `**` from
+      parsed hypotheses, write files as UTF-8, pin library versions
 - [ ] Ablation: the same agent with the physics check off, compared on extrapolation
 - [ ] Track whether kept models extrapolate better or worse than the baseline
 - [ ] More systems: fin heat transfer, beam deflection, fatigue life (S-N curve)
