@@ -88,6 +88,26 @@ export LLM_MODEL=...          # optional
 python agent.py --task heat_exchanger --iters 30
 ```
 
+### Sweeps and benchmark variants
+
+Every option below is off by default, so the numbers above reproduce unchanged.
+
+```bash
+python experiments/sweep.py                          # baseline over n_train x output noise
+python harness.py --task vibration --n-train 100 --noise 0.10
+python harness.py --task vibration --input-noise 0.02   # noisy recorded inputs
+python harness.py --task pipe_flow --variant misspecified
+```
+
+- `--input-noise`: errors-in-variables. y is computed from the true inputs, then
+  the recorded inputs get log-normal noise (own random stream, so y is unchanged).
+- `--variant misspecified`: a separate benchmark where the truth is the textbook
+  law plus a small physical correction the brief does not mention (fouling
+  resistance, hysteretic damping, pipe ageing roughness). The textbook law scores
+  4.2-4.6% CV instead of the 3.05% floor, so recall alone no longer reaches it.
+
+Sweep results: [`results/2026-12-10_baseline_sweep.md`](results/2026-12-10_baseline_sweep.md).
+
 ### LLM runs
 
 Model `openai/gpt-oss-120b` via Groq's free tier (OpenAI-compatible endpoint),
