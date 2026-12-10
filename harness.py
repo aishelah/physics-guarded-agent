@@ -32,6 +32,10 @@ EPS = 1e-12
 
 
 def load_candidate(path):
+    """Load a candidate model file. An object that already has fit/predict
+    (e.g. an in-process reference model in experiments/sweep.py) is used as is."""
+    if hasattr(path, "fit") and hasattr(path, "predict"):
+        return path
     spec = importlib.util.spec_from_file_location("candidate_under_test", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -86,9 +90,19 @@ def measure(c, cand, state, X, pred):
     raise ValueError(f"unknown constraint type {kind}")
 
 
-def evaluate(task, path):
+def evaluate(task, path, n_train=None, noise=None, input_noise=None, extrap_input_noise=False):
+    """Score one candidate. The optional overrides default to the task's own
+    settings, so evaluate(task, path) is unchanged; experiments/sweep.py varies them.
+
+    n_train, noise   training-set size and output noise (default task.N_TRAIN, task.NOISE)
+    input_noise      noise on the recorded training inputs (default None = exact)
+    extrap_input_noise  also corrupt the extrapolation inputs (default False, so the
+                     extrapolation set stays the same across a sweep)
+    """
     cand = load_candidate(path)
-    X, y, _ = make_dataset(task, task.N_TRAIN, TRAIN_SEED)
+    n_train = task.N_TRAIN if n_train is None else n_train
+    noise = task.NOISE if noise is None else noise
+    X, y, _ = make_dataset(task, n_train, TRAIN_SEED, noise=noise, input_noise=input_noise)
     t0 = time.time()
     scores = []
     per_constraint = {c["name"]: [] for c in task.CONSTRAINTS}
@@ -103,7 +117,9 @@ def evaluate(task, path):
 
     # Held-out extrapolation check: fit on all training data, compare with exact truth
     state = cand.fit(X.copy(), y.copy())
-    X_ex, _, y_ex_true = make_dataset(task, N_EXTRAP, EXTRAP_SEED, extrapolate=True)
+    # Scored against y_true, so `noise` only changes the unused noisy y here.
+    X_ex, _, y_ex_true = make_dataset(task, N_EXTRAP, EXTRAP_SEED, extrapolate=True, noise=noise,
+                                      input_noise=input_noise if extrap_input_noise else None)
     extrap = rel_rmse(y_ex_true, _predict(cand, state, X_ex))
 
     constraints = {}
@@ -115,7 +131,7 @@ def evaluate(task, path):
         "task": task.NAME,
         "cv_rel_rmse": round(float(np.mean(scores)), 4),
         "cv_rel_rmse_std": round(float(np.std(scores)), 4),
-        "noise_floor": task.NOISE,
+        "noise_floor": noise,
         "constraints": constraints,
         "extrap_rel_rmse": round(extrap, 4),
         "seconds": round(time.time() - t0, 1),
@@ -126,5 +142,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", required=True, choices=sorted(tasks.TASKS))
     ap.add_argument("candidate", nargs="?", default=str(ROOT / "baselines" / "generic.py"))
+    ap.add_argument("--n-train", type=int, default=None, help="override task.N_TRAIN")
+    ap.add_argument("--noise", type=float, default=None, help="override task.NOISE (output noise)")
+    ap.add_argument("--input-noise", type=float, default=None,
+                    help="log-normal noise on recorded training inputs (default: exact inputs)")
+    ap.add_argument("--variant", default=None, choices=sorted(tasks.VARIANTS),
+                    help="benchmark variant, e.g. 'misspecified' (default: the standard task)")
     args = ap.parse_args()
-    print(json.dumps(evaluate(tasks.get(args.task), args.candidate)))
+    task = tasks.get(args.task, variant=args.variant)
+    print(json.dumps(evaluate(task, args.candidate, n_train=args.n_train, noise=args.noise,
+                              input_noise=args.input_noise)))
