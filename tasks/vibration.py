@@ -58,6 +58,22 @@ def truth(X):
     return 1000.0 * X["F0_N"].to_numpy() / np.sqrt((k - m * w ** 2) ** 2 + (c * w) ** 2)
 
 
+# --- Misspecified variant (opt-in: tasks.get(..., variant="misspecified")) -----
+# Real mounts (rubber, bolted joints) add hysteretic (structural) damping on top
+# of the viscous dashpot: a loss factor eta gives a damping force eta k x in
+# phase with velocity, i.e. c_eff = c + eta k / omega. Still linear in F0 and
+# still below F0 / (c omega). About 3.5% RMS in the training range, mostly near
+# resonance; negligible in the extrapolation range (omega well above resonance).
+LOSS_FACTOR = 0.02
+
+
+def truth_misspecified(X):
+    m, k, c = X["m_kg"].to_numpy(), X["k_N_m"].to_numpy(), X["c_N_s_m"].to_numpy()
+    w = X["omega_rad_s"].to_numpy()
+    c_eff = c + LOSS_FACTOR * k / w
+    return 1000.0 * X["F0_N"].to_numpy() / np.sqrt((k - m * w ** 2) ** 2 + (c_eff * w) ** 2)
+
+
 CONSTRAINTS = [
     {"name": "damping_bound", "type": "bounds", "lower": 0.0, "upper": damping_limit_mm,
      "tol": 0.03, "limit": 0.01,
