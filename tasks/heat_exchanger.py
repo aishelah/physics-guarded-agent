@@ -68,6 +68,20 @@ def truth(X):
     return eps * q_max_kw(X)
 
 
+# --- Misspecified variant (opt-in: tasks.get(..., variant="misspecified")) -----
+# Real exchangers foul. A fouling resistance R_f adds in series with the clean
+# conductance, 1/UA_eff = 1/UA + R_f, so the measured duty sits a little below
+# epsilon-NTU (about 2.7% RMS in the training range, about 7% at the larger
+# extrapolation UA). Second law, shift invariance and UA monotonicity still hold.
+FOULING_R_K_W = 5e-5  # K/W, i.e. UA_eff = UA / (1 + UA / 20000 W/K)
+
+
+def truth_misspecified(X):
+    X = X.copy()
+    X["UA_W_K"] = X["UA_W_K"] / (1.0 + X["UA_W_K"] * FOULING_R_K_W)
+    return truth(X)
+
+
 CONSTRAINTS = [
     {"name": "second_law", "type": "bounds", "lower": 0.0, "upper": q_max_kw,
      "tol": 0.03, "limit": 0.01,

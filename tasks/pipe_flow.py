@@ -72,6 +72,20 @@ def truth(X):
     return f * (X["L_m"].to_numpy() / d) * RHO * v ** 2 / 2.0 / 1000.0
 
 
+# --- Misspecified variant (opt-in: tasks.get(..., variant="misspecified")) -----
+# Pipes age: corrosion and deposits add roughness beyond the listed value, so the
+# effective roughness is e + e_age. Only turbulent flow feels it, most of all in
+# smooth pipes. About 2.9% RMS in the training range, 2% in extrapolation.
+# Length scaling, velocity monotonicity and dp >= 0 still hold.
+AGEING_ROUGHNESS_M = 3e-5
+
+
+def truth_misspecified(X):
+    X = X.copy()
+    X["roughness_m"] = X["roughness_m"] + AGEING_ROUGHNESS_M
+    return truth(X)
+
+
 CONSTRAINTS = [
     {"name": "non_negative", "type": "bounds", "lower": 0.0, "upper": None,
      "tol": 0.0, "limit": 0.0,
