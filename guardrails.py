@@ -15,6 +15,12 @@ BANNED_NAMES = {"open", "eval", "exec", "compile", "__import__", "input", "globa
 BANNED_ATTRS = {"read_csv", "read_table", "read_pickle", "read_json", "to_csv", "to_pickle",
                 "system", "popen", "load", "loadtxt", "genfromtxt", "save", "savetxt", "fromfile"}
 
+DUNDER_OK = {"__init__", "__name__"}  # harmless and common in ordinary model code
+
+
+def _is_dunder(name: str) -> bool:
+    return name.startswith("__") and name.endswith("__") and name not in DUNDER_OK
+
 
 def static_check(code: str) -> list[str]:
     """Return a list of problems with the proposed source. Empty list = pass."""
@@ -38,6 +44,12 @@ def static_check(code: str) -> list[str]:
             problems.append(f"use of '{node.id}' is not allowed")
         if isinstance(node, ast.Attribute) and node.attr in BANNED_ATTRS:
             problems.append(f"call to '.{node.attr}' is not allowed")
+        # Dunder names (__builtins__, __dict__, __subclasses__, ...) are the usual route
+        # around the name bans, e.g. __builtins__['__im' + 'port__']('tasks').
+        # Model code never needs them, so ban the whole family.
+        name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
+        if _is_dunder(name):
+            problems.append(f"use of '{name}' is not allowed")
 
     defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
     for required in ("fit", "predict"):
